@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SearchAI &mdash; Tech &amp; Health Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="styles/main.css">
+</head>
+<body>
+<div class="app">
+
+<!-- SIDEBAR -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <svg width="28" height="28" viewBox="0 0 32 32" fill="none">
+      <circle cx="16" cy="16" r="14" fill="#2563eb" opacity=".25"/>
+      <circle cx="16" cy="16" r="7" fill="#2563eb"/>
+      <line x1="23" y1="9" x2="27" y2="5" stroke="#10b981" stroke-width="2" stroke-linecap="round"/>
+      <line x1="23" y1="23" x2="27" y2="27" stroke="#10b981" stroke-width="2" stroke-linecap="round"/>
+      <line x1="9" y1="9" x2="5" y2="5" stroke="#10b981" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+    SearchAI
+  </div>
+  <nav id="mainNav">
+    <a class="nav-item active" data-page="home" href="#">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>Home
+    </a>
+    <a class="nav-item" data-page="about" href="#">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>About
+    </a>
+    <a class="nav-item" data-page="analytics" href="#">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Analytics
+    </a>
+    <a class="nav-item" data-page="snapshots" href="#">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>Snapshots
+    </a>
+    <a class="nav-item" data-page="settings" href="#">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93l-1.41 1.41M4.93 4.93l1.41 1.41M4.93 19.07l1.41-1.41M19.07 19.07l-1.41-1.41M2 12h2M20 12h2M12 2v2M12 20v2"/></svg>Settings
+    </a>
+  </nav>
+  <div class="sidebar-bottom">
+    <button class="theme-btn" id="themeToggle">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>Toggle Theme
+    </button>
+  </div>
+</aside>
+
+<!-- Hamburger (mobile) -->
+<button class="hamburger" id="hamburger" aria-label="Menu">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+</button>
+
+<main class="main-content">
+
+<!-- ═══ HOME ═══ -->
+<div class="page active" id="page-home">
+  <section class="hero">
+    <div class="hero-inner">
+      <div class="hero-badge">&#9889; AI-Powered &middot; Real-time</div>
+      <h1>Search Across Tech &amp; Health with AI-Powered Intelligence</h1>
+      <p>Discover trusted information across Technology and Medical domains using AI.</p>
+      <div class="search-bar">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="searchInput" type="text" placeholder="e.g. machine learning in cancer detection..." autocomplete="off"/>
+        <button id="searchBtn">Search</button>
+      </div>
+      <div class="sector-pills" id="sectorPills">
+        <button class="pill tech" data-sector="technology">&#9889; Technology</button>
+        <button class="pill health" data-sector="medical">&#65291; Health</button>
+        <button class="pill both" data-sector="both">&#8614; Both</button>
+        <button class="pill auto active" data-sector="auto">&#129302; Auto Detect</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="results-area">
+    <!-- FILTERS -->
+    <div class="filters-panel">
+      <h3>Filters</h3>
+      <div class="filter-section">
+        <label class="block">Sector</label>
+        <select id="fSector">
+          <option value="">All Sectors</option>
+          <option value="technology">Technology</option>
+          <option value="medical">Medical</option>
+        </select>
+      </div>
+      <div class="filter-section">
+        <label class="block">Source Type</label>
+        <select id="fType">
+          <option value="">All Types</option>
+          <option value="database">Database</option>
+          <option value="rust_discovery">Rust Discovery</option>
+          <option value="common_crawl">Common Crawl</option>
+        </select>
+      </div>
+      <div class="filter-section">
+        <label class="check-row">
+          <input type="checkbox" id="fVerified"> Verified Only
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="fCandidate"> Candidates Only
+        </label>
+      </div>
+      <div class="filter-section">
+        <label class="block">Sort By</label>
+        <select id="fSort">
+          <option value="relevance">Relevance</option>
+          <option value="similarity">Similarity</option>
+        </select>
+      </div>
+      <div class="filter-section">
+        <label class="block">Min Score</label>
+        <select id="fScore">
+          <option value="0">Any</option>
+          <option value="0.5">&ge; 0.5</option>
+          <option value="0.7">&ge; 0.7</option>
+        </select>
+      </div>
+      <button class="btn-clear" id="clearFilters">Clear Filters</button>
+    </div>
+
+    <!-- RESULTS -->
+    <div class="results-center">
+      <div class="results-header">
+        <span class="results-meta" id="resultsMeta">Enter a query to search</span>
+        <div class="view-toggle">
+          <button class="vbtn active" id="vList" title="List">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          </button>
+          <button class="vbtn" id="vGrid" title="Grid">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="resultsList">
+        <div class="empty-state">
+          <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <p>Search across Technology &amp; Health to see results here.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- SUMMARY -->
+    <div class="summary-panel">
+      <div class="sum-card" id="summaryCard">
+        <h3>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          Search Summary
+        </h3>
+        <p style="font-size:.82rem;color:var(--muted)">Run a search to see AI analysis here.</p>
+      </div>
+      <div class="sum-card">
+        <h3>&#10024; Our Features</h3>
+        <ul class="feat-list">
+          <li>Semantic AI classification</li>
+          <li>Common Crawl index search</li>
+          <li>Verified medical sources</li>
+          <li>Parquet domain discovery</li>
+          <li>LLM-powered summaries</li>
+          <li>RAG retrieval engine</li>
+          <li>Real-time relevance scoring</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div><!-- /home -->
+
+<!-- ═══ ABOUT ═══ -->
+<div class="page" id="page-about">
+  <div class="page-inner">
+    <div class="page-header"><h2>About SearchAI</h2><p>AI-powered search across Technology and Medical domains.</p></div>
+    <div class="about-grid">
+      <div class="about-card">
+        <h3>How It Works</h3>
+        <p>SearchAI uses a multi-service pipeline to find, rank, and verify information from across the web.</p>
+        <div class="arch-flow">
+          <span class="arch-node py">Python</span><span class="arch-arrow">&#8594;</span>
+          <span class="arch-node go">Go</span><span class="arch-arrow">&#8594;</span>
+          <span class="arch-node rs">Rust</span><span class="arch-arrow">&#8594;</span>
+          <span class="arch-node db">PostgreSQL</span>
+        </div>
+      </div>
+      <div class="about-card">
+        <h3>Tech Stack</h3>
+        <ul>
+          <li>Python FastAPI &mdash; AI query processing &amp; LLM</li>
+          <li>Go Orchestrator &mdash; concurrent search coordination</li>
+          <li>Rust Engine &mdash; high-performance domain discovery</li>
+          <li>PostgreSQL + pgvector &mdash; semantic vector search</li>
+          <li>Common Crawl &mdash; real web index data</li>
+        </ul>
+      </div>
+      <div class="about-card">
+        <h3>Search Sectors</h3>
+        <ul>
+          <li>Technology: AI, programming, cloud, databases</li>
+          <li>Medical: cardiology, oncology, public health, research</li>
+          <li>Both: cross-domain search with combined ranking</li>
+          <li>Auto Detect: AI determines the best sector</li>
+        </ul>
+      </div>
+      <div class="about-card">
+        <h3>Verification</h3>
+        <p>Sources are classified as <strong>Verified</strong> (high trust score, authoritative domain) or <strong>Candidate</strong> (discovered, not yet validated). Medical sources are never auto-verified without evidence.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ ANALYTICS ═══ -->
+<div class="page" id="page-analytics">
+  <div class="page-inner">
+    <div class="page-header"><h2>Analytics</h2><p>Live statistics from the search database.</p></div>
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">Total Searches</div><div class="stat-val blue" id="stat-total">&#8212;</div></div>
+      <div class="stat-card"><div class="stat-label">Technology</div><div class="stat-val blue" id="stat-tech">&#8212;</div></div>
+      <div class="stat-card"><div class="stat-label">Medical</div><div class="stat-val green" id="stat-med">&#8212;</div></div>
+      <div class="stat-card"><div class="stat-label">Combined</div><div class="stat-val" id="stat-both">&#8212;</div></div>
+      <div class="stat-card"><div class="stat-label">Avg Response ms</div><div class="stat-val" id="stat-avg">&#8212;</div></div>
+    </div>
+    <div class="table-card">
+      <div class="table-card-hdr">Top Domains</div>
+      <table class="dt"><thead><tr><th>Domain</th><th>Hits</th></tr></thead>
+      <tbody id="topDomainsTable"><tr class="empty-row"><td colspan="2">Loading&hellip;</td></tr></tbody></table>
+    </div>
+    <div class="table-card">
+      <div class="table-card-hdr">Recent Queries</div>
+      <table class="dt"><thead><tr><th>Query</th><th>Time (ms)</th><th>When</th></tr></thead>
+      <tbody id="recentQueriesTable"><tr class="empty-row"><td colspan="3">Loading&hellip;</td></tr></tbody></table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ SNAPSHOTS ═══ -->
+<div class="page" id="page-snapshots">
+  <div class="page-inner">
+    <div class="page-header"><h2>Snapshots</h2><p>Previously saved search result sets.</p></div>
+    <div class="snap-grid" id="snapshotGrid"><p style="color:var(--muted);font-size:.9rem">Loading snapshots&hellip;</p></div>
+  </div>
+</div>
+
+<!-- ═══ SETTINGS ═══ -->
+<div class="page" id="page-settings">
+  <div class="page-inner">
+    <div class="page-header"><h2>Settings &amp; Status</h2><p>Service health and configuration.</p></div>
+    <div class="status-grid">
+      <div class="status-card"><div class="dot loading" id="dot-python"></div><div class="status-info"><div class="status-name">Python Service</div><div class="status-detail" id="detail-python">Checking&hellip;</div></div></div>
+      <div class="status-card"><div class="dot loading" id="dot-go"></div><div class="status-info"><div class="status-name">Go Orchestrator</div><div class="status-detail" id="detail-go">Checking&hellip;</div></div></div>
+      <div class="status-card"><div class="dot loading" id="dot-rust"></div><div class="status-info"><div class="status-name">Rust Engine</div><div class="status-detail" id="detail-rust">Checking&hellip;</div></div></div>
+      <div class="status-card"><div class="dot loading" id="dot-db"></div><div class="status-info"><div class="status-name">PostgreSQL</div><div class="status-detail" id="detail-db">Via Python health</div></div></div>
+      <div class="status-card"><div class="dot loading" id="dot-cc"></div><div class="status-info"><div class="status-name">Common Crawl</div><div class="status-detail" id="detail-cc">Checking&hellip;</div></div></div>
+    </div>
+    <div class="sum-card" style="max-width:480px">
+      <h3>LLM Configuration</h3>
+      <div class="sum-row"><span class="sum-label">Provider</span><span class="sum-val" id="llmProvider">Local (BGE extractive)</span></div>
+      <div class="sum-row"><span class="sum-label">Embedding Model</span><span class="sum-val">BAAI/bge-small-en-v1.5</span></div>
+      <div class="sum-row"><span class="sum-label">Embedding Dim</span><span class="sum-val">384</span></div>
+      <div class="sum-row"><span class="sum-label">RAG Enabled</span><span class="sum-val" style="color:var(--green)">Yes (pgvector)</span></div>
+    </div>
+    <div class="sum-card" style="max-width:480px">
+      <h3>Theme</h3>
+      <div class="sum-row">
+        <span class="sum-label">Current Theme</span>
+        <span class="sum-val" id="themeLabel">Light</span>
+      </div>
+      <button class="btn-clear" style="margin-top:.75rem;max-width:160px" id="themeToggle2">Toggle Theme</button>
+    </div>
+  </div>
+</div>
+
+</main>
+</div><!-- /app -->
+
+<script type="module">
+import { api } from './services/api.js';
+
+/* ── State ── */
+let sector = 'auto', results = [], searchId = null, loading = false, _groqAnswer = null, _isOOD = false;
+
+/* ── Theme ── */
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  localStorage.setItem('theme', t);
+  const lbl = document.getElementById('themeLabel');
+  if (lbl) lbl.textContent = t === 'dark' ? 'Dark' : 'Light';
+}
+applyTheme(localStorage.getItem('theme') || 'light');
+document.getElementById('themeToggle').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+document.getElementById('themeToggle2').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+
+/* ── Navigation ── */
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + name));
+  document.querySelectorAll('.nav-item[data-page]').forEach(n => n.classList.toggle('active', n.dataset.page === name));
+  if (name === 'analytics') loadAnalytics();
+  if (name === 'snapshots') loadSnapshots();
+  if (name === 'settings') checkHealth();
+}
+document.querySelectorAll('.nav-item[data-page]').forEach(n => n.addEventListener('click', e => { e.preventDefault(); showPage(n.dataset.page); document.getElementById('sidebar').classList.remove('open'); }));
+
+/* Handle ?page= query param */
+const pg = new URLSearchParams(location.search).get('page');
+if (pg) showPage(pg);
+
+/* ── Hamburger ── */
+document.getElementById('hamburger').onclick = () => document.getElementById('sidebar').classList.toggle('open');
+
+/* ── Sector pills ── */
+document.getElementById('sectorPills').addEventListener('click', e => {
+  const pill = e.target.closest('.pill');
+  if (!pill) return;
+  document.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+  pill.classList.add('active');
+  sector = pill.dataset.sector;
+});
+
+/* ── Search ── */
+async function doSearch() {
+  const q = document.getElementById('searchInput').value.trim();
+  if (!q || loading) return;
+  loading = true;
+  const btn = document.getElementById('searchBtn');
+  btn.disabled = true; btn.textContent = 'Searching…';
+  document.getElementById('resultsMeta').textContent = 'Searching…';
+  renderSkeletons();
+  resetSummary();
+  _groqAnswer = null;
+  _isOOD      = false;
+  try {
+    const f = getFilters();
+    const data = await api.search(q, sector, f);
+    results    = data.results || [];
+    searchId   = data.search_id;
+    _groqAnswer = data.groq_answer || null;
+    _isOOD      = data.summary?.is_known_sector === false;
+    applyFilters();
+    renderSummary(data.summary, _groqAnswer);
+  } catch(err) {
+    document.getElementById('resultsList').innerHTML = '<div class="error-banner"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/></svg>' + esc(err.message) + '</div>';
+    document.getElementById('resultsMeta').textContent = 'Search failed';
+  } finally {
+    loading = false; btn.disabled = false; btn.textContent = 'Search';
+  }
+}
+document.getElementById('searchBtn').onclick = doSearch;
+document.getElementById('searchInput').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+
+/* ── Filters ── */
+function getFilters() {
+  return {
+    sector:   document.getElementById('fSector').value || undefined,
+    type:     document.getElementById('fType').value   || undefined,
+    min_score: parseFloat(document.getElementById('fScore').value) || undefined,
+  };
+}
+function applyFilters() {
+  let r = [...results];
+  const sec = document.getElementById('fSector').value;
+  const typ = document.getElementById('fType').value;
+  const verified = document.getElementById('fVerified').checked;
+  const candidate = document.getElementById('fCandidate').checked;
+  const minScore = parseFloat(document.getElementById('fScore').value) || 0;
+  const sortBy = document.getElementById('fSort').value;
+  if (sec) r = r.filter(x => (x.sector||'').toLowerCase().includes(sec));
+  if (typ) r = r.filter(x => x.source_type === typ);
+  if (verified) r = r.filter(x => x.verification_status === 'verified');
+  if (candidate) r = r.filter(x => x.verification_status === 'candidate');
+  if (minScore > 0) r = r.filter(x => (x.relevance_score||0) >= minScore);
+  if (sortBy === 'similarity') r.sort((a,b) => (b.similarity_score||0)-(a.similarity_score||0));
+  else r.sort((a,b) => (b.relevance_score||0)-(a.relevance_score||0));
+  renderResults(r);
+}
+['fSector','fType','fVerified','fCandidate','fScore','fSort'].forEach(id => document.getElementById(id).addEventListener('change', applyFilters));
+document.getElementById('clearFilters').onclick = () => {
+  ['fSector','fType','fScore','fSort'].forEach(id => { const el = document.getElementById(id); if (el.tagName==='SELECT') el.value = el.options[0].value; });
+  document.getElementById('fVerified').checked = false;
+  document.getElementById('fCandidate').checked = false;
+  applyFilters();
+};
+
+/* ── View toggle ── */
+document.getElementById('vList').onclick = () => { document.getElementById('resultsList').classList.remove('grid'); document.getElementById('vList').classList.add('active'); document.getElementById('vGrid').classList.remove('active'); };
+document.getElementById('vGrid').onclick = () => { document.getElementById('resultsList').classList.add('grid'); document.getElementById('vGrid').classList.add('active'); document.getElementById('vList').classList.remove('active'); };
+
+/* ── Render results ── */
+function sectorBadge(s) {
+  if (!s) return '';
+  const cls = (s.toLowerCase().includes('med')||s.toLowerCase().includes('health')) ? 'b-medical' : 'b-tech';
+  return '<span class="badge ' + cls + '">' + esc(s) + '</span>';
+}
+function vstBadge(v) {
+  const cls = v === 'verified' ? 'b-verified' : 'b-candidate';
+  return '<span class="badge ' + cls + '">' + esc(v||'candidate') + '</span>';
+}
+function thumb(s) {
+  if (s && (s.toLowerCase().includes('med')||s.toLowerCase().includes('health'))) return '&#127973;';
+  return '&#9889;';
+}
+function renderResults(r) {
+  const el = document.getElementById('resultsList');
+
+  // ── Groq answer panel: show when answer exists, results are stubs, regardless of OOD ──
+  const _allStubs = r.length > 0 && r.every(x => !x.url && !x.description);
+  if (_groqAnswer && (!r.length || _allStubs)) {
+    document.getElementById('resultsMeta').innerHTML =
+      '<span style="color:var(--green,#10b981);font-weight:600">&#129302; Groq AI Answer</span>' +
+      (_isOOD ? ' &middot; Outside supported search sectors' : ' &middot; No detailed results available');
+    el.innerHTML =
+      '<div class="groq-main-panel">' +
+        '<div class="groq-main-label">&#129302; Groq AI Answer' +
+          (_isOOD ? ' &mdash; <span>Outside supported search sectors</span>'
+                  : ' &mdash; <span>AI answer provided · no detailed web results</span>') +
+        '</div>' +
+        '<div class="groq-main-body">' + esc(_groqAnswer) + '</div>' +
+      '</div>';
+    return;
+  }
+
+  // ── OOD without groq (legacy path) ───────────────────────────────────────
+  if (!r.length && _isOOD) {
+    document.getElementById('resultsMeta').innerHTML =
+      '<span style="color:var(--green,#10b981);font-weight:600">&#129302; AI-generated answer</span> &middot; Outside supported search sectors';
+    el.innerHTML =
+      '<div class="groq-main-panel">' +
+        '<div class="groq-main-label">&#129302; AI Answer &mdash; <span>AI-generated answer &middot; Outside supported search sectors</span></div>' +
+        '<div class="groq-main-body">' + esc(_groqAnswer || '') + '</div>' +
+      '</div>';
+    return;
+  }
+
+  // ── Normal empty state ─────────────────────────────────────────────────────
+  document.getElementById('resultsMeta').innerHTML = '<strong>' + r.length + '</strong> results';
+  if (!r.length) {
+    el.innerHTML = '<div class="empty-state"><svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><p>No results match the current filters.</p></div>';
+    return;
+  }
+  el.innerHTML = r.map(x => {
+    const url   = x.url || x.result_url || '';
+    const title = x.title || x.result_title || x.domain || url;
+    const desc  = x.description || x.result_description || '';
+    const domain = x.domain || (url ? (() => { try { return new URL(url).hostname; } catch { return url; } })() : '');
+    const urlWidget = url
+      ? '<a class="result-url" href="' + esc(url) + '" target="_blank" rel="noopener"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>' + esc(domain || url) + '</a>'
+      : '<span class="result-url result-url--unavailable">Source URL unavailable</span>';
+    return '<div class="result-card"><div class="result-thumb">' + thumb(x.sector) + '</div><div class="result-body"><div class="result-badges">' + vstBadge(x.verification_status) + sectorBadge(x.sector) + '</div><div class="result-title" title="' + esc(title) + '">' + esc(title) + '</div><div class="result-desc">' + esc(desc||'No description available.') + '</div>' + urlWidget + '<div class="result-scores"><span class="score-item">Similarity: <strong>' + (x.similarity_score||0).toFixed(2) + '</strong></span><span class="score-item">Relevance: <strong>' + (x.relevance_score||0).toFixed(2) + '</strong></span></div></div></div>';
+  }).join('');
+}
+
+/* ── Skeletons ── */
+function renderSkeletons() {
+  document.getElementById('resultsList').innerHTML = Array(4).fill('<div class="skel-card"><div class="skel-thumb"></div><div class="skel-body"><div class="skel-line" style="height:14px;width:60%"></div><div class="skel-line" style="height:10px;width:90%"></div><div class="skel-line" style="height:10px;width:75%"></div></div></div>').join('');
+}
+
+/* ── Summary ── */
+function resetSummary() {
+  document.getElementById('summaryCard').innerHTML = '<h3><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg> Search Summary</h3><div class="skel-line" style="height:12px;width:80%;margin:.5rem 0"></div><div class="skel-line" style="height:12px;width:60%"></div>';
+}
+function renderSummary(s, groqAnswer) {
+  if (!s) return;
+  const others = (s.sectors_searched||[]).filter(x=>x!==s.top_sector);
+  const isOOD  = s.is_known_sector === false;
+  const answer = groqAnswer || (isOOD ? s.summary_text : '');
+
+  // If OOD + answer: update the empty-state message in the results area
+  if (isOOD && answer) {
+    const emptyMsg = document.getElementById('emptyMsg');
+    if (emptyMsg) emptyMsg.textContent = 'No web results — this query was answered directly by AI (see summary panel →).';
+    document.getElementById('resultsMeta').innerHTML = '<strong>AI answer</strong> (outside supported sectors)';
+  }
+
+  // Build the groq answer block if applicable (show for both OOD and known-sector fallback)
+  const groqBlock = groqAnswer
+    ? '<div class="groq-answer-panel">' +
+        '<div class="groq-answer-label">&#129302; Groq AI Answer' +
+          (isOOD ? ' &mdash; Outside supported sectors' : ' &mdash; AI fallback') +
+        '</div>' +
+        '<div class="groq-answer-body">' + esc(groqAnswer) + '</div>' +
+      '</div>'
+    : '';
+
+  document.getElementById('summaryCard').innerHTML =
+    '<h3>&#128270; Search Summary</h3>' +
+    row('Query', s.query) + row('Normalized', s.normalized_query) +
+    row('Intent', s.intent) + row('Top Sector', '<span class="text-blue">' + esc(s.top_sector) + '</span>') +
+    (others.length ? row('Other Sectors', others.join(', ')) : '') +
+    row('Total Results', s.total_results) + row('Time', s.processing_time_ms + ' ms') +
+    (!isOOD && s.summary_text ? '<div class="sum-text">' + esc(s.summary_text) + '</div>' : '') +
+    groqBlock +
+    (searchId ? '<button class="btn-save-snap" onclick="window.saveSnap()">&#128190; Save Snapshot</button>' : '');
+}
+function row(label, val) {
+  return '<div class="sum-row"><span class="sum-label">' + esc(label) + '</span><span class="sum-val">' + (typeof val === 'string' ? val : esc(String(val))) + '</span></div>';
+}
+
+/* ── Save snapshot ── */
+window.saveSnap = async () => {
+  if (!searchId) return;
+  const name = prompt('Snapshot name:', 'Search ' + new Date().toLocaleString());
+  if (!name) return;
+  try { await api.createSnapshot(searchId, name); alert('Saved!'); } catch(e) { alert('Failed: ' + e.message); }
+};
+
+/* ── Analytics ── */
+async function loadAnalytics() {
+  try {
+    const d = await api.getAnalytics();
+    document.getElementById('stat-total').textContent = d.total_searches ?? '—';
+    document.getElementById('stat-tech').textContent  = d.technology_searches ?? '—';
+    document.getElementById('stat-med').textContent   = d.medical_searches ?? '—';
+    document.getElementById('stat-both').textContent  = d.both_searches ?? '—';
+    document.getElementById('stat-avg').textContent   = d.avg_response_time_ms ? Math.round(d.avg_response_time_ms) : '—';
+    const tb = document.getElementById('topDomainsTable');
+    tb.innerHTML = (d.top_domains||[]).length
+      ? d.top_domains.map(r=>'<tr><td>'+esc(r.domain_name||'')+'</td><td>'+esc(String(r.hit_count||0))+'</td></tr>').join('')
+      : '<tr class="empty-row"><td colspan="2">No data yet</td></tr>';
+    const rq = document.getElementById('recentQueriesTable');
+    rq.innerHTML = (d.recent_queries||[]).length
+      ? d.recent_queries.map(r=>'<tr><td>'+esc(r.user_query||'')+'</td><td>'+esc(String(r.processing_time_ms||'—'))+'</td><td>'+fmtDate(r.created_at)+'</td></tr>').join('')
+      : '<tr class="empty-row"><td colspan="3">No searches yet</td></tr>';
+  } catch(e) { document.getElementById('stat-total').textContent = 'Error'; }
+}
+
+/* ── Snapshots ── */
+async function loadSnapshots() {
+  const g = document.getElementById('snapshotGrid');
+  try {
+    const snaps = await api.getSnapshots();
+    if (!snaps.length) { g.innerHTML = '<p style="color:var(--muted);font-size:.9rem">No snapshots saved yet.</p>'; return; }
+    g.innerHTML = snaps.map(s => '<div class="snap-card"><h4>'+esc(s.snapshot_name)+'</h4><div class="snap-query">"'+esc(s.query)+'"</div><div class="snap-meta"><span>&#128194; '+s.result_count+' results</span><span>&#128467; '+fmtDate(s.created_at)+'</span>'+(s.sector?'<span>'+esc(s.sector)+'</span>':'')+'</div><button class="btn-view" onclick="viewSnap(\''+esc(s.id)+'\')">View Snapshot</button></div>').join('');
+  } catch(e) { g.innerHTML = '<p style="color:#dc2626">Error: '+esc(e.message)+'</p>'; }
+}
+window.viewSnap = async id => {
+  try {
+    const s = await api.getSnapshot(id);
+    const r = s.snapshot_data?.results || [];
+    showPage('home');
+    results = r;
+    renderResults(r);
+    document.getElementById('resultsMeta').innerHTML = '<strong>'+r.length+'</strong> results (snapshot)';
+  } catch(e) { alert('Failed: '+e.message); }
+};
+
+/* ── Settings health ── */
+async function checkHealth() {
+  setDot('python','loading','Checking…');
+  setDot('go','loading','Checking…');
+  setDot('rust','loading','Checking…');
+  setDot('db','loading','Checking…');
+  setDot('cc','loading','Checking…');
+  try { const h = await api.health(); setDot('python', h.status==='healthy'?'ok':'error', h.model_loaded?'Model loaded':'Running'); setDot('db', h.status==='healthy'?'ok':'error', 'Via Python'); } catch { setDot('python','error','Unreachable'); setDot('db','error','Unknown'); }
+  try { const h = await api.goHealth(); setDot('go', h?'ok':'error', h?'Orchestrator running':'Unreachable'); } catch { setDot('go','error','Unreachable'); }
+  try { const h = await api.rustHealth(); setDot('rust', h?'ok':'error', h?'Engine running':'Unreachable'); } catch { setDot('rust','error','Unreachable'); }
+  try { const r = await fetch('https://index.commoncrawl.org/', {mode:'no-cors'}); setDot('cc','ok','Reachable'); } catch { setDot('cc','error','Unreachable'); }
+}
+function setDot(svc, state, detail) {
+  const d = document.getElementById('dot-'+svc); if (d) d.className = 'dot '+state;
+  const t = document.getElementById('detail-'+svc); if (t) t.textContent = detail;
+}
+
+/* ── Helpers ── */
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function fmtDate(d) { try { return new Date(d).toLocaleString(); } catch { return d||''; } }
+</script>
+</body>
+</html>

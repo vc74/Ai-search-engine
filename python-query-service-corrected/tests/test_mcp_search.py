@@ -140,6 +140,36 @@ class TestMCPAskSuccess(unittest.TestCase):
         headers = kwargs.get("headers", {})
         self.assertEqual(headers.get("Authorization"), "Bearer secret")
 
+    def test_ask_sends_loopback_host_header(self):
+        """The DNS-rebinding Host guard only accepts loopback authorities —
+        the client must present `127.0.0.1:<port>` while connecting to the
+        real Docker service URL."""
+        client, mock_http = self._make_started_client(_SAMPLE_ASK_RESPONSE)
+        _run(client.ask("test query"))
+        _, kwargs = mock_http.post.call_args
+        headers = kwargs.get("headers", {})
+        self.assertEqual(headers.get("Host"), "127.0.0.1:8000")
+
+    def test_host_header_uses_url_port_when_custom(self):
+        """A non-default port in the base URL is reflected in the Host header."""
+        from app.mcp_search.client import MCPClient
+        client = MCPClient(base_url="http://mcp-search:9100", token="", timeout=5.0)
+        self.assertEqual(client._host_header, "127.0.0.1:9100")
+
+    def test_host_header_defaults_to_8000_without_port(self):
+        from app.mcp_search.client import MCPClient
+        client = MCPClient(base_url="http://mcp-search", token="", timeout=5.0)
+        self.assertEqual(client._host_header, "127.0.0.1:8000")
+
+    def test_ask_sends_accept_json_header(self):
+        """Without Accept: application/json the server returns markdown;
+        the normalizer needs the structured JSON payload."""
+        client, mock_http = self._make_started_client(_SAMPLE_ASK_RESPONSE)
+        _run(client.ask("test query"))
+        _, kwargs = mock_http.post.call_args
+        headers = kwargs.get("headers", {})
+        self.assertEqual(headers.get("Accept"), "application/json")
+
     def test_ask_sends_question_and_mode(self):
         client, mock_http = self._make_started_client(_SAMPLE_ASK_RESPONSE)
         _run(client.ask("test query", mode="fast"))
@@ -391,7 +421,6 @@ class TestRouteWithoutMCP(unittest.TestCase):
         from fastapi.testclient import TestClient
         from app.api.routes import search as search_route
         from app.services.sector_classifier_v2 import SectorMatch, SectorCandidate
-        from app.services.groq_service import GroqService
 
         app = FastAPI()
         app.include_router(search_route.router)
@@ -404,9 +433,6 @@ class TestRouteWithoutMCP(unittest.TestCase):
             top_candidates=[SectorCandidate(3, "Engineering", "ENG", 0.80, "pid controller")],
         ))
 
-        # Groq — not available
-        mock_groq = MagicMock(spec=GroqService)
-        mock_groq.available.return_value = False
 
         # Analysis pipeline stub
         from app.schemas.query import QueryAnalysis
@@ -435,7 +461,6 @@ class TestRouteWithoutMCP(unittest.TestCase):
         })
 
         app.state.sector_classifier  = mock_clf
-        app.state.groq               = mock_groq
         app.state.pipeline           = mock_pipeline
         app.state.orchestrator       = mock_orchestrator
         app.state.llm                = None
@@ -469,7 +494,6 @@ class TestRouteWithoutMCP(unittest.TestCase):
         self.assertIn("search_id", data)
         self.assertEqual(len(data["results"]), 1)
         self.assertEqual(data["results"][0]["url"], "https://example.com/article")
-        self.assertIsNone(data.get("groq_answer"))
 
     def test_route_returns_mcp_results_for_domain_only_go_stubs(self):
         """When Go returns domain-only stubs, MCP results should replace them."""
@@ -512,7 +536,6 @@ class TestRouteWithoutMCP(unittest.TestCase):
         data = resp.json()
         self.assertGreater(len(data["results"]), 0)
         self.assertEqual(data["results"][0]["source_type"], "mcp_web")
-        self.assertIsNone(data.get("groq_answer"))  # Groq not called when MCP succeeded
 
 
 if __name__ == "__main__":

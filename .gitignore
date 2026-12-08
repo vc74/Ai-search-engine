@@ -1,0 +1,29 @@
+# Environment files — never commit secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+
+# Go
+*.exe
+*.test
+
+# Rust
+target/
+
+# Docker volumes / local data
+postgres_data/
+
+# IDE
+.vscode/settings.json
+.idea/
+*.swp

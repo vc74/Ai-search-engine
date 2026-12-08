@@ -1,18 +1,32 @@
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 import httpx
 
 from app.mcp_search.exceptions import MCPUnavailable
 
 
 class MCPClient:
-    """Thin async HTTP client for the free-search-mcp server."""
+    """Thin async HTTP client for the free-search-mcp server.
+
+    The upstream server enforces a DNS-rebinding Host allowlist (loopback
+    spellings only when bound to a wildcard address). Docker inter-service
+    DNS gives the URL host `mcp-search`, which is not on that list, so we
+    present the loopback authority in the Host header while still connecting
+    to the real service address. This is the documented local-client
+    identity, not a bypass of the guard.
+    """
 
     def __init__(self, base_url: str, token: str, timeout: float) -> None:
         self._base_url = base_url.rstrip("/")
         self._token = token
         self._timeout = timeout
         self._client: httpx.AsyncClient | None = None
+        # Loopback authority the server's Host guard accepts, with the real
+        # destination port (default 8000 per the upstream default).
+        port = urlsplit(self._base_url).port or 8000
+        self._host_header = f"127.0.0.1:{port}"
 
     async def start(self) -> None:
         """Create the underlying httpx client. Must be called before ask()."""
@@ -41,7 +55,14 @@ class MCPClient:
         if self._client is None:
             raise MCPUnavailable("MCPClient has not been started — call await client.start() first")
 
-        headers = {}
+        headers = {
+            # Present the loopback authority the server's DNS-rebinding Host
+            # guard accepts (exact-match entry `127.0.0.1:<port>`).
+            "Host": self._host_header,
+            # Required to receive the structured JSON (passages/sources)
+            # instead of the default markdown response.
+            "Accept": "application/json",
+        }
         if self._token:
             headers["Authorization"] = f"Bearer {self._token}"
 

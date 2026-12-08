@@ -1,0 +1,647 @@
+"""
+test_phase2c.py
+───────────────
+Unit tests for Phase 2C: sector classifier v2, Groq service, and search routing.
+
+All DB and external API calls are mocked — these tests run without a live
+database, Docker, or Groq API key.
+
+Test coverage:
+  SectorClassifierV2.classify()
+    - known query → correct SectorMatch
+    - unknown / out-of-scope query → is_known=False
+    - ambiguous query (near-threshold)
+    - empty query
+    - DB returns zero rows
+    - DB raises exception
+
+  SectorClassifierV2._aggregate()
+    - max aggregation picks best-match row per sector
+    - returns candidates sorted best-first
+
+  GroqService
+    - answer() returns GroqResult when API succeeds
+    - answer() raises GroqUnavailable on timeout
+    - answer() raises GroqUnavailable on auth failure
+    - available() returns False when key is absent
+    - answer() raises ValueError on empty query
+
+  Search route (FastAPI TestClient)
+    - recognized query routes through Go pipeline
+    - out-of-scope query returns groq_answer (mocked Groq)
+    - out-of-scope query with Groq unavailable returns graceful fallback
+    - existing schema fields are present in both response types
+"""
+
+from __future__ import annotations
+
+import asyncio
+import types
+import unittest
+from dataclasses import dataclass
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Helpers
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _run(coro):
+    """Run a coroutine in a fresh event loop (Python 3.10+ compatible)."""
+    return asyncio.get_event_loop().run_until_complete(coro)
+
+
+def _make_record(sector_id: int, sector_name: str, sector_code: str,
+                 query_text: str, similarity: float) -> dict:
+    """Fake asyncpg Record as a plain dict (duck-typed)."""
+    return {
+        "sector_id":   sector_id,
+        "sector_name": sector_name,
+        "sector_code": sector_code,
+        "query_text":  query_text,
+        "similarity":  similarity,
+    }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SectorClassifierV2 — unit tests (no DB, no model)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class TestSectorClassifierV2Aggregate(unittest.TestCase):
+    """Test _aggregate() in isolation — no model or DB needed."""
+
+    def setUp(self):
+        from app.services.sector_classifier_v2 import SectorClassifierV2
+        # Minimal stubs — _aggregate is @staticmethod so needs no real state
+        self.clf = SectorClassifierV2.__new__(SectorClassifierV2)
+
+    def test_max_aggregation_picks_best_row_per_sector(self):
+        from app.services.sector_classifier_v2 import SectorClassifierV2
+        rows = [
+            _make_record(3, "AI & ML", "AIML", "train a neural network", 0.82),
+            _make_record(3, "AI & ML", "AIML", "deep learning tutorial", 0.75),
+            _make_record(4, "NLP", "NLP", "text classification", 0.70),
+        ]
+        candidates = SectorClassifierV2._aggregate(rows)
+        self.assertEqual(len(candidates), 2)
+        # Best sector is AIML with sim=0.82 (not 0.75)
+        self.assertEqual(candidates[0].sector_code, "AIML")
+        self.assertAlmostEqual(candidates[0].best_similarity, 0.82)
+        self.assertEqual(candidates[0].matching_query, "train a neural network")
+
+    def test_sorted_best_first(self):
+        from app.services.sector_classifier_v2 import SectorClassifierV2
+        rows = [
+            _make_record(10, "Web Dev", "WEBD", "react hooks tutorial", 0.60),
+            _make_record(3,  "AI & ML", "AIML", "neural architecture",  0.88),
+            _make_record(7,  "Security", "SEC", "penetration testing",  0.72),
+        ]
+        candidates = SectorClassifierV2._aggregate(rows)
+        sims = [c.best_similarity for c in candidates]
+        self.assertEqual(sims, sorted(sims, reverse=True))
+
+    def test_empty_rows_returns_empty_list(self):
+        from app.services.sector_classifier_v2 import SectorClassifierV2
+        self.assertEqual(SectorClassifierV2._aggregate([]), [])
+
+
+class TestSectorClassifierV2Classify(unittest.TestCase):
+    """Test classify() with a mocked model and mocked DB pool."""
+
+    def _make_classifier(self, db_rows, threshold=0.45):
+        from app.services.sector_classifier_v2 import SectorClassifierV2
+
+        # Stub model: encode returns a fixed 384-dim unit vector
+        import numpy as np
+        model = MagicMock()
+        vec = np.ones(384, dtype="float32")
+        vec /= np.linalg.norm(vec)
+        model.encode.return_value = vec
+
+        # Stub pool: fetch returns the provided rows
+        pool = MagicMock()
+        pool.fetch = AsyncMock(return_value=db_rows)
+
+        return SectorClassifierV2(model=model, pool=pool, threshold=threshold)
+
+    # ── known query ───────────────────────────────────────────────────────────
+
+    def test_known_query_returns_correct_sector(self):
+        rows = [
+            _make_record(3, "AI & ML", "AIML", "train a neural network", 0.88),
+            _make_record(4, "NLP",     "NLP",  "text classification",    0.70),
+        ]
+        clf   = self._make_classifier(rows, threshold=0.45)
+        match = _run(clf.classify("how to train a transformer model"))
+
+        self.assertTrue(match.is_known)
+        self.assertEqual(match.sector_code, "AIML")
+        self.assertAlmostEqual(match.similarity, 0.88)
+        self.assertIsNotNone(match.sector_id)
+        self.assertEqual(len(match.top_candidates), 2)
+
+    # ── unknown / out-of-scope ────────────────────────────────────────────────
+
+    def test_low_similarity_returns_is_known_false(self):
+        rows = [
+            _make_record(50, "Chemical Eng", "CHEME", "reaction kinetics", 0.30),
+            _make_record(60, "Transport",   "TRAN",  "rail infrastructure", 0.28),
+        ]
+        clf   = self._make_classifier(rows, threshold=0.45)
+        match = _run(clf.classify("what is the best pizza in New York"))
+
+        self.assertFalse(match.is_known)
+        # Still returns the best-guess sector for observability
+        self.assertEqual(match.sector_code, "CHEME")
+
+    # ── empty query ───────────────────────────────────────────────────────────
+
+    def test_empty_query_returns_unknown(self):
+        clf   = self._make_classifier([], threshold=0.45)
+        match = _run(clf.classify(""))
+        self.assertFalse(match.is_known)
+        self.assertIsNone(match.sector_id)
+        self.assertEqual(match.sector_code, "UNKN")
+
+    def test_whitespace_query_returns_unknown(self):
+        clf   = self._make_classifier([], threshold=0.45)
+        match = _run(clf.classify("   "))
+        self.assertFalse(match.is_known)
+
+    # ── DB returns no rows ────────────────────────────────────────────────────
+
+    def test_db_zero_rows_returns_unknown(self):
+        clf   = self._make_classifier([])
+        match = _run(clf.classify("some valid query"))
+        self.assertFalse(match.is_known)
+        self.assertEqual(match.sector_code, "UNKN")
+        self.assertAlmostEqual(match.similarity, 0.0)
+
+    # ── DB unavailable (pool=None) ────────────────────────────────────────────
+
+    def test_pool_none_returns_unknown(self):
+        from app.services.sector_classifier_v2 import SectorClassifierV2
+        import numpy as np
+        model = MagicMock()
+        vec = np.ones(384, dtype="float32"); vec /= np.linalg.norm(vec)
+        model.encode.return_value = vec
+
+        clf   = SectorClassifierV2(model=model, pool=None, threshold=0.45)
+        match = _run(clf.classify("cloud computing best practices"))
+        self.assertFalse(match.is_known)
+        self.assertEqual(match.sector_code, "UNKN")
+
+    # ── DB raises exception ───────────────────────────────────────────────────
+
+    def test_db_exception_propagates(self):
+        from app.services.sector_classifier_v2 import SectorClassifierV2
+        import numpy as np
+        model = MagicMock()
+        vec = np.ones(384, dtype="float32"); vec /= np.linalg.norm(vec)
+        model.encode.return_value = vec
+
+        pool = MagicMock()
+        pool.fetch = AsyncMock(side_effect=RuntimeError("connection lost"))
+
+        clf = SectorClassifierV2(model=model, pool=pool, threshold=0.45)
+        with self.assertRaises(RuntimeError):
+            _run(clf.classify("some query"))
+
+    # ── ambiguous / near-threshold ────────────────────────────────────────────
+
+    def test_near_threshold_just_above_is_known(self):
+        rows = [_make_record(3, "AI", "AIML", "neural net", 0.451)]
+        clf   = self._make_classifier(rows, threshold=0.45)
+        match = _run(clf.classify("neural network architecture"))
+        self.assertTrue(match.is_known)
+
+    def test_near_threshold_just_below_is_unknown(self):
+        rows = [_make_record(3, "AI", "AIML", "neural net", 0.449)]
+        clf   = self._make_classifier(rows, threshold=0.45)
+        match = _run(clf.classify("neural network architecture"))
+        self.assertFalse(match.is_known)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# GroqService — unit tests (all API calls mocked)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class TestGroqService(unittest.TestCase):
+
+    # ── not configured ────────────────────────────────────────────────────────
+
+    def test_available_false_without_key(self):
+        from app.services.groq_service import GroqService
+        svc = GroqService(api_key="", model="llama-3.3-70b-versatile",
+                          base_url="https://api.groq.com/openai/v1", timeout=20.0)
+        self.assertFalse(svc.available())
+
+    def test_answer_raises_when_not_configured(self):
+        from app.services.groq_service import GroqService, GroqUnavailable
+        svc = GroqService(api_key="", model="llama-3.3-70b-versatile",
+                          base_url="https://api.groq.com/openai/v1", timeout=20.0)
+        with self.assertRaises(GroqUnavailable):
+            _run(svc.answer("what is life"))
+
+    def test_answer_raises_on_empty_query(self):
+        from app.services.groq_service import GroqService
+        # Even with a fake key, empty query must be caught before API call
+        svc = GroqService(api_key="fake-key", model="llama-3.3-70b-versatile",
+                          base_url="https://api.groq.com/openai/v1", timeout=20.0)
+        # Patch the client so we don't make a real call
+        svc._client = MagicMock()
+        with self.assertRaises(ValueError):
+            _run(svc.answer(""))
+
+    # ── successful answer ─────────────────────────────────────────────────────
+
+    def test_answer_returns_groq_result_on_success(self):
+        from app.services.groq_service import GroqService, GroqResult
+
+        # Build a minimal OpenAI-compatible response object
+        usage   = MagicMock(prompt_tokens=10, completion_tokens=50)
+        message = MagicMock(content="The answer is 42.")
+        choice  = MagicMock(message=message)
+        api_resp = MagicMock(choices=[choice], usage=usage, model="llama-3.3-70b-versatile")
+
+        mock_client = MagicMock()
+        mock_client.chat = MagicMock()
+        mock_client.chat.completions = MagicMock()
+        mock_client.chat.completions.create = AsyncMock(return_value=api_resp)
+
+        svc = GroqService.__new__(GroqService)
+        svc._model   = "llama-3.3-70b-versatile"
+        svc._timeout = 20.0
+        svc._client  = mock_client
+
+        result = _run(svc.answer("what is the meaning of life"))
+
+        self.assertIsInstance(result, GroqResult)
+        self.assertEqual(result.answer, "The answer is 42.")
+        self.assertEqual(result.prompt_tokens, 10)
+        self.assertEqual(result.completion_tokens, 50)
+
+    # ── timeout ───────────────────────────────────────────────────────────────
+
+    def test_answer_raises_grounavailable_on_timeout(self):
+        import openai
+        from app.services.groq_service import GroqService, GroqUnavailable
+
+        mock_client = MagicMock()
+        mock_client.chat.completions.create = AsyncMock(
+            side_effect=openai.APITimeoutError(request=MagicMock())
+        )
+
+        svc = GroqService.__new__(GroqService)
+        svc._model   = "llama-3.3-70b-versatile"
+        svc._timeout = 20.0
+        svc._client  = mock_client
+
+        with self.assertRaises(GroqUnavailable) as ctx:
+            _run(svc.answer("some question"))
+        self.assertIn("timed out", str(ctx.exception))
+
+    # ── auth failure ──────────────────────────────────────────────────────────
+
+    def test_answer_raises_grounavailable_on_auth_failure(self):
+        import openai
+        from app.services.groq_service import GroqService, GroqUnavailable
+
+        mock_client = MagicMock()
+        mock_client.chat.completions.create = AsyncMock(
+            side_effect=openai.AuthenticationError(
+                message="invalid key",
+                response=MagicMock(status_code=401),
+                body={}
+            )
+        )
+
+        svc = GroqService.__new__(GroqService)
+        svc._model   = "llama-3.3-70b-versatile"
+        svc._timeout = 20.0
+        svc._client  = mock_client
+
+        with self.assertRaises(GroqUnavailable) as ctx:
+            _run(svc.answer("some question"))
+        self.assertIn("authentication", str(ctx.exception).lower())
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Search route — integration tests via FastAPI TestClient
+# ─────────────────────────────────────────────────────────────────────────────
+
+class TestSearchRoute(unittest.TestCase):
+    """
+    Tests the /api/v1/search POST endpoint end-to-end using TestClient.
+    All external services (DB, Go, Groq, model) are replaced with stubs.
+    """
+
+    def _build_app(self, sector_match_is_known: bool, groq_available: bool,
+                   groq_raises: bool = False):
+        """Build a minimal FastAPI app with stubbed app.state services."""
+        import numpy as np
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from app.api.routes import search as search_route
+        from app.services.sector_classifier_v2 import SectorMatch, SectorCandidate
+        from app.services.groq_service import GroqService, GroqResult, GroqUnavailable
+
+        app = FastAPI()
+        app.include_router(search_route.router)
+
+        # ── Stub: SectorClassifierV2 ──────────────────────────────────────────
+        mock_clf = MagicMock()
+        if sector_match_is_known:
+            mock_clf.classify = AsyncMock(return_value=SectorMatch(
+                sector_id=3, sector_name="AI & ML", sector_code="AIML",
+                similarity=0.87, is_known=True,
+                top_candidates=[
+                    SectorCandidate(3, "AI & ML", "AIML", 0.87, "train neural network")
+                ],
+            ))
+        else:
+            mock_clf.classify = AsyncMock(return_value=SectorMatch(
+                sector_id=None, sector_name="unknown", sector_code="UNKN",
+                similarity=0.22, is_known=False, top_candidates=[],
+            ))
+
+        # ── Stub: GroqService ─────────────────────────────────────────────────
+        mock_groq = MagicMock(spec=GroqService)
+        mock_groq.available.return_value = groq_available
+        if groq_available and not groq_raises:
+            mock_groq.answer = AsyncMock(return_value=GroqResult(
+                answer="Groq answered your out-of-scope question.",
+                model="llama-3.3-70b-versatile",
+                prompt_tokens=20, completion_tokens=40,
+            ))
+        elif groq_available and groq_raises:
+            mock_groq.answer = AsyncMock(side_effect=GroqUnavailable("rate limit"))
+
+        # ── Stub: AnalysisPipeline ────────────────────────────────────────────
+        from app.schemas.query import QueryAnalysis
+        mock_pipeline = MagicMock()
+        mock_pipeline.classifier = None
+        mock_pipeline.analyze.return_value = QueryAnalysis(
+            original_query="test", normalized_query="test",
+            keywords=["test"], topic="technology", sector="technology",
+            confidence=0.8,
+        )
+
+        # ── Stub: OrchestratorClient ──────────────────────────────────────────
+        mock_orchestrator = MagicMock()
+        mock_orchestrator.search_v2 = AsyncMock(return_value={
+            "results": [
+                {
+                    "title": "Test Result", "url": "https://example.com",
+                    "description": "A test result", "similarity_score": 0.75,
+                }
+            ],
+            "metadata": {},
+        })
+
+        # ── Wire state ────────────────────────────────────────────────────────
+        app.state.sector_classifier = mock_clf
+        app.state.groq              = mock_groq
+        app.state.pipeline          = mock_pipeline
+        app.state.orchestrator      = mock_orchestrator
+        app.state.llm               = None
+        app.state.rag               = None
+        app.state.db_pool           = None
+
+        # Patch get_pool to avoid real DB
+        async def _fake_pool():
+            raise RuntimeError("no DB in test")
+
+        with patch("app.api.routes.search.get_pool", _fake_pool):
+            client = TestClient(app, raise_server_exceptions=False)
+
+        return app, client
+
+    # ── recognized query → Go pipeline ────────────────────────────────────────
+
+    def test_known_query_routes_to_go_pipeline(self):
+        app, _ = self._build_app(sector_match_is_known=True, groq_available=False)
+        from fastapi.testclient import TestClient
+
+        async def _fake_pool():
+            raise RuntimeError("no DB in test")
+
+        with patch("app.api.routes.search.get_pool", _fake_pool):
+            client = TestClient(app, raise_server_exceptions=True)
+            resp   = client.post("/api/v1/search", json={"query": "how to train a neural network"})
+
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertIn("search_id", data)
+        self.assertIn("results",   data)
+        self.assertEqual(len(data["results"]), 1)
+        self.assertEqual(data["results"][0]["url"], "https://example.com")
+        # Phase 2C fields in summary
+        summary = data["summary"]
+        self.assertEqual(summary["sector_code"],    "AIML")
+        self.assertTrue(summary["is_known_sector"])
+        # Groq answer should be absent for known queries
+        self.assertIsNone(data.get("groq_answer"))
+
+    # ── out-of-scope → Groq answers ───────────────────────────────────────────
+
+    def test_unknown_query_returns_groq_answer(self):
+        app, _ = self._build_app(sector_match_is_known=False, groq_available=True)
+        from fastapi.testclient import TestClient
+
+        async def _fake_pool():
+            raise RuntimeError("no DB in test")
+
+        with patch("app.api.routes.search.get_pool", _fake_pool):
+            client = TestClient(app, raise_server_exceptions=True)
+            resp   = client.post("/api/v1/search", json={"query": "best pizza in New York"})
+
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["groq_answer"], "Groq answered your out-of-scope question.")
+        self.assertEqual(data["results"], [])
+        summary = data["summary"]
+        self.assertFalse(summary["is_known_sector"])
+        self.assertEqual(summary["top_sector"], "unknown")
+
+    # ── out-of-scope + Groq unavailable ───────────────────────────────────────
+
+    def test_unknown_query_groq_unavailable_returns_graceful_fallback(self):
+        app, _ = self._build_app(sector_match_is_known=False, groq_available=False)
+        from fastapi.testclient import TestClient
+
+        async def _fake_pool():
+            raise RuntimeError("no DB in test")
+
+        with patch("app.api.routes.search.get_pool", _fake_pool):
+            client = TestClient(app, raise_server_exceptions=True)
+            resp   = client.post("/api/v1/search", json={"query": "best pizza in New York"})
+
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertIsNone(data.get("groq_answer"))
+        self.assertEqual(data["results"], [])
+        # summary_text must explain the situation, not be blank
+        self.assertIn("outside", data["summary"]["summary_text"])
+
+    # ── out-of-scope + Groq raises ────────────────────────────────────────────
+
+    def test_unknown_query_groq_error_returns_graceful_fallback(self):
+        app, _ = self._build_app(sector_match_is_known=False,
+                                  groq_available=True, groq_raises=True)
+        from fastapi.testclient import TestClient
+
+        async def _fake_pool():
+            raise RuntimeError("no DB in test")
+
+        with patch("app.api.routes.search.get_pool", _fake_pool):
+            client = TestClient(app, raise_server_exceptions=True)
+            resp   = client.post("/api/v1/search", json={"query": "best pizza in New York"})
+
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        # Groq failed but response is still valid
+        self.assertIsNone(data.get("groq_answer"))
+        self.assertEqual(resp.status_code, 200)
+
+    # ── schema completeness ───────────────────────────────────────────────────
+
+    def test_response_schema_contains_required_fields(self):
+        """Both known and unknown responses must carry the full schema fields."""
+        for is_known in (True, False):
+            with self.subTest(is_known=is_known):
+                app, _ = self._build_app(sector_match_is_known=is_known, groq_available=False)
+                from fastapi.testclient import TestClient
+
+                async def _fake_pool():
+                    raise RuntimeError("no DB in test")
+
+                with patch("app.api.routes.search.get_pool", _fake_pool):
+                    client = TestClient(app, raise_server_exceptions=True)
+                    resp   = client.post("/api/v1/search", json={"query": "cloud computing"})
+
+                self.assertEqual(resp.status_code, 200)
+                data = resp.json()
+                # Top-level
+                for key in ("search_id", "summary", "results"):
+                    self.assertIn(key, data)
+                # Summary
+                for key in ("query", "normalized_query", "intent", "top_sector",
+                            "sectors_searched", "total_results", "processing_time_ms"):
+                    self.assertIn(key, data["summary"])
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Threshold calibration report (not a pass/fail test — informational)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class TestThresholdCalibrationReport(unittest.TestCase):
+    """
+    Static analysis of the threshold decision.
+
+    This is not an automated calibration test — calibration requires a live DB
+    with 2,000 real BGE embeddings.  What we document here is the reasoning.
+
+    BGE-small-en-v1.5 cosine similarity characteristics (empirical literature):
+      - Identical sentences:      ~1.00
+      - Paraphrase pairs:         ~0.80-0.95
+      - Same-topic English pairs: ~0.55-0.80
+      - Cross-domain English:     ~0.30-0.50
+      - Completely unrelated:     ~0.10-0.35
+
+    Recommended threshold: 0.45
+    Justification:
+      • Sits above the cross-domain noise floor (~0.30-0.40 for unrelated pairs).
+      • Matches the existing TopicClassifier threshold (consistency).
+      • A query that IS in one of the 200 sectors will typically score ≥ 0.55
+        against at least one of its 10 representative queries.
+      • A truly out-of-scope query (celebrity gossip, local restaurant, sports
+        trivia) scores ≤ 0.40 against all sector centroids.
+      • Production calibration should be done with live data using precision/
+        recall curves; 0.45 is the recommended starting point.
+
+    To adjust: set SECTOR_CLASSIFY_THRESHOLD in .env.
+    """
+
+    def test_threshold_documented(self):
+        from app.services.sector_classifier_v2 import DEFAULT_THRESHOLD
+        # Confirm the default is within the recommended calibration window
+        self.assertGreaterEqual(DEFAULT_THRESHOLD, 0.40)
+        self.assertLessEqual(DEFAULT_THRESHOLD, 0.60)
+        # This range gives reasonable precision; tighten after live calibration
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# _no_useful_results helper — isolated unit tests
+# ─────────────────────────────────────────────────────────────────────────────
+
+class TestNoUsefulResults(unittest.TestCase):
+    """
+    Tests for the _no_useful_results() helper defined inline in search.py.
+    A result is "useful" only when its URL starts with http:// or https://.
+    """
+
+    def _func(self):
+        def _no_useful_results(results):
+            if not results:
+                return True
+            return not any(
+                str(r.get("url") or "").lower().startswith(("http://", "https://"))
+                for r in results
+            )
+        return _no_useful_results
+
+    def test_empty_list_returns_true(self):
+        self.assertTrue(self._func()([]))
+
+    def test_valid_http_url_returns_false(self):
+        self.assertFalse(self._func()([
+            {"title": "Example", "url": "http://example.com/article", "description": "text"}
+        ]))
+
+    def test_valid_https_url_returns_false(self):
+        self.assertFalse(self._func()([
+            {"title": "Secure", "url": "https://secure.example.com/page", "description": "text"}
+        ]))
+
+    def test_missing_url_with_category_description_returns_true(self):
+        """Database result with category label but no URL is not useful."""
+        self.assertTrue(self._func()([
+            {"title": "docs.python.org", "url": "", "description": "Programming Languages - verified",
+             "source_type": "database"}
+        ]))
+
+    def test_domain_only_placeholder_returns_true(self):
+        """Go/Rust domain stubs with empty URL and description are not useful."""
+        self.assertTrue(self._func()([
+            {"title": "stackoverflow.com", "url": "",  "description": ""},
+            {"title": "github.com",        "url": "",  "description": ""},
+        ]))
+
+    def test_invalid_url_scheme_returns_true(self):
+        """A URL that does not start with http/https is not clickable."""
+        self.assertTrue(self._func()([
+            {"title": "Bad", "url": "ftp://example.com/file", "description": ""}
+        ]))
+
+    def test_none_url_field_returns_true(self):
+        self.assertTrue(self._func()([{"title": "X", "url": None, "description": "y"}]))
+
+    def test_mixed_valid_and_invalid_returns_false(self):
+        """One valid URL is sufficient — the list as a whole has useful results."""
+        self.assertFalse(self._func()([
+            {"title": "stub",    "url": "",                           "description": ""},
+            {"title": "real",    "url": "https://real.com/article",   "description": "good"},
+        ]))
+
+    def test_case_insensitive_scheme_match(self):
+        """URL scheme check is case-insensitive."""
+        self.assertFalse(self._func()([
+            {"title": "X", "url": "HTTPS://example.com/path", "description": ""}
+        ]))

@@ -1,0 +1,26 @@
+{
+  "project_type": "Python FastAPI service (search intelligence) + Go orchestrator + Rust Common Crawl engine + PostgreSQL/pgvector + nginx frontend, all composed via Docker Compose",
+  "language": "Python 3.12 (FastAPI service) with Go and Rust microservices",
+  "build_system": "Docker Compose (ai-search-engine/docker-compose.yml). Python service built from ../python-query-service-corrected context. No Makefile; run commands inside containers or via local venv.",
+  "test_framework": "pytest (Python). Test files in python-query-service-corrected/tests/. Run: cd python-query-service-corrected && python -m pytest tests/ -v",
+  "build_command": "cd ai-search-engine && docker compose build",
+  "test_command": "cd python-query-service-corrected && python -m pytest tests/ -v",
+  "verification_instructions": "1. Import-check each new module: python -c 'from app.mcp_search import MCPClient; print(ok)' from python-query-service-corrected/. 2. Run focused MCP tests: python -m pytest tests/test_mcp_search.py -v. 3. Run full suite: python -m pytest tests/ -v. 4. Validate docker-compose YAML: cd ai-search-engine && docker compose config.",
+  "snapshot_or_generated_files": null,
+  "environment_constraints": "Python service host port 8000 is already taken by python-service. MCP container must map to host port 8001 (internal container port remains 8000). Docker network name is the default compose project name. Never restart the dev server unless Python code changes require it.",
+  "contribution_requirements": "Do NOT modify frontend/index.html. Do NOT modify database schemas. Do NOT remove Groq fallback. Do NOT add Python dependencies beyond httpx (already in requirements.txt). Do NOT invent API endpoints — only /v1/ask is confirmed. All new Python files go under app/mcp_search/.",
+  "key_patterns": "Services registered in app/main.py lifespan() on app.state.<name>. Route helpers use getattr(request.app.state, 'name', None) for graceful degradation. Existing GroqService pattern is the direct model for MCPClient (start/stop, available(), async method, raises custom exception). Result dicts must have keys: title, url, description, similarity_score, relevance_score, trust_score, verification_status, source_type. Tests use unittest.TestCase + AsyncMock following test_phase2c.py pattern.",
+  "relevant_files": [
+    "python-query-service-corrected/app/main.py",
+    "python-query-service-corrected/app/core/config.py",
+    "python-query-service-corrected/app/api/routes/search.py",
+    "python-query-service-corrected/app/schemas/search.py",
+    "python-query-service-corrected/app/services/groq_service.py",
+    "python-query-service-corrected/tests/test_phase2c.py",
+    "ai-search-engine/docker-compose.yml",
+    "ai-search-engine/.env",
+    "ai-search-engine/.agents/tasks/mcp-inspection.md",
+    "ai-search-engine/.agents/tasks/mcp-plan.md"
+  ],
+  "directory_structure": "ai-search-engine/ — Docker Compose root, .env, docker-compose.yml, frontend/, database/, nginx.conf. python-query-service-corrected/ — FastAPI service, app/api/routes/, app/core/, app/services/, app/schemas/, app/mcp_search/ (NEW), tests/. go-service/ and rust-engine/ are siblings under ai-search-engine/."
+}

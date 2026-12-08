@@ -1,0 +1,62 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "id": 1,
+      "label": "Go DB env var mismatch",
+      "severity": "blocking",
+      "summary": "docker-compose.yml passes DATABASE_URL to the go-service container, but config/config.go reads DB_URL. Go falls back to a localhost default, store is nil, and all DB-sourced domain results are dropped on every Docker deployment.",
+      "fix": "Change the go-service environment block in docker-compose.yml from DATABASE_URL to DB_URL, or update config.go to also read DATABASE_URL."
+    },
+    {
+      "id": 2,
+      "label": "Python→Go field name mismatch",
+      "severity": "blocking",
+      "summary": "Python posts 'query' and 'query_id' to /internal/query. Go's QueryRequest struct expects 'original_query' and has no query_id field. OriginalQuery is always empty; keywords are never sent, so Rust results are never query-specific.",
+      "fix": "Rename 'query' to 'original_query' in search.py's go_payload dict, and add a 'keywords' field populated from the analysis output."
+    },
+    {
+      "id": 3,
+      "label": "Sector code case mismatch",
+      "severity": "blocking",
+      "summary": "analytics.py and search.py both query sector_code = 'tech' / 'medical' (lowercase), but the seed inserts 'TECH' and 'MED'. All sector FK lookups return NULL. Technology and medical counts in analytics are permanently 0, and detected_sector on every search row is NULL.",
+      "fix": "Change all Python sector_code queries to use 'TECH' and 'MED', or change the seed to lowercase. Apply consistently across analytics.py and search.py."
+    },
+    {
+      "id": 4,
+      "label": "RAG vector serialization failure",
+      "severity": "blocking",
+      "summary": "rag_service.py passes str(embedding) as $1::vector. asyncpg cannot bind a Python list-formatted string to a pgvector column without codec registration. All RAG retrievals silently return empty.",
+      "fix": "Register the pgvector asyncpg codec on pool creation (pgvector.asyncpg.register_vector) and pass the embedding as a numpy array or pgvector.Vector type."
+    },
+    {
+      "id": 5,
+      "label": "Committed .env with credentials",
+      "severity": "security",
+      "summary": "ai-search-engine/.env is committed to the repository with POSTGRES_PASSWORD=postgres. This establishes a pattern that risks committing production credentials.",
+      "fix": "Add .env to .gitignore. Document that operators must copy .env.example to .env before running."
+    },
+    {
+      "id": 6,
+      "label": "Frontend hardcoded API base URL",
+      "severity": "blocking",
+      "summary": "api.js hardcodes const BASE_URL = 'http://localhost:8000', bypassing the nginx reverse proxy. Breaks in any Docker or remote deployment.",
+      "fix": "Change BASE_URL to '' (empty string) so fetch calls use relative paths and nginx routes /api/* to the Python service."
+    },
+    {
+      "id": 7,
+      "label": "Rust keyword filter no-op",
+      "severity": "functional",
+      "summary": "parquet_reader.rs appends '|| true' to its keyword filter predicate, making every domain match every query. Rust results carry no query relevance.",
+      "fix": "Remove '|| true' from the filter closure in get_candidate_domains."
+    },
+    {
+      "id": 8,
+      "label": "No tests for new code paths",
+      "severity": "quality",
+      "summary": "No tests cover the new Python routes, LLMService, RAGService, OrchestratorClient, or any Go or Rust code. Issues #3 and #4 would be caught by integration tests against a live DB.",
+      "fix": "Add integration tests for /api/v1/search and /api/v1/analytics that exercise DB round-trips; add unit tests for LLMService fallback paths."
+    }
+  ],
+  "reviewDoc": "c:\\Users\\vaibh\\OneDrive\\Desktop\\python-query-service-corrected\\ai-search-engine\\docs\\review.md"
+}

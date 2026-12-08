@@ -1,0 +1,7 @@
+{
+  "task_id": "task-mcp-integration",
+  "task_description": "Integrate sweetcornna/free-search-mcp as a Docker service into the SearchAI Python FastAPI backend. MCP is inserted at step 7.5 in the search pipeline — after Go/Rust return domain-only stubs, before Groq fires.",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002"],
+  "blocked_reason": null
+}

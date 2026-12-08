@@ -1,0 +1,141 @@
+﻿version: '3.9'
+
+services:
+
+  # â”€â”€ PostgreSQL with pgvector â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: ai_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-ai_search_engine}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-ai_search_engine}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # â”€â”€ Rust Engine â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  rust-engine:
+    build:
+      context: ./rust-engine
+      dockerfile: Dockerfile
+    container_name: ai_rust
+    restart: unless-stopped
+    environment:
+      RUST_PORT: 9000
+      RUST_LOG: info
+    ports:
+      - "9000:9000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9000/internal/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  # â”€â”€ Go Orchestrator â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  go-service:
+    build:
+      context: ./go-service
+      dockerfile: Dockerfile
+    container_name: ai_go
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rust-engine:
+        condition: service_healthy
+    environment:
+      PORT: 8080
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-ai_search_engine}
+      RUST_URL: http://rust-engine:9000
+      CC_CRAWL_ID: ${CC_CRAWL_ID:-CC-MAIN-2025-18}
+      GO_TIMEOUT_SECONDS: ${GO_TIMEOUT_SECONDS:-30}
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/internal/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  # â”€â”€ Python Service â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+  # -- MCP Search (free-search-mcp) -------------------------------------------
+  mcp-search:
+    build:
+      context: ./mcp-search
+      dockerfile: Dockerfile
+    container_name: ai_mcp_search
+    restart: unless-stopped
+    command: ["--transport", "streamable-http", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      SEARCH_MCP_HTTP_TOKEN: ${MCP_TOKEN:-}
+      SEARCH_MCP_HTTP_HOST: 0.0.0.0
+      SEARCH_MCP_HTTP_PORT: 8000
+      SEARCH_MCP_HTTP_ALLOWED_ORIGINS: "http://mcp-search:8000 http://ai_mcp_search:8000 http://localhost:8001"
+    ports:
+      - "8001:8000"
+  python-service:
+    build:
+      context: ../python-query-service-corrected
+      dockerfile: Dockerfile
+    container_name: ai_python
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      go-service:
+        condition: service_healthy
+      mcp-search:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-ai_search_engine}
+      GO_URL: http://go-service:8080
+      GO_INTERNAL_QUERY_PATH: /internal/query
+      GO_TIMEOUT_SECONDS: ${GO_TIMEOUT_SECONDS:-120}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-small-en-v1.5}
+      CLASSIFY_THRESHOLD: ${CLASSIFY_THRESHOLD:-0.45}
+      CC_CRAWL_ID: ${CC_CRAWL_ID:-CC-MAIN-2025-18}
+      LLM_PROVIDER: ${LLM_PROVIDER:-auto}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      SECTOR_CLASSIFY_THRESHOLD: ${SECTOR_CLASSIFY_THRESHOLD:-0.45}
+      SECTOR_CLASSIFY_TOP_K: ${SECTOR_CLASSIFY_TOP_K:-30}
+      MCP_BASE_URL: ${MCP_BASE_URL:-http://mcp-search:8000}
+      MCP_TOKEN: ${MCP_TOKEN:-}
+      MCP_TIMEOUT_SECONDS: ${MCP_TIMEOUT_SECONDS:-15.0}
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # â”€â”€ Frontend (nginx) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  frontend:
+    image: nginx:alpine
+    container_name: ai_frontend
+    restart: unless-stopped
+    depends_on:
+      - python-service
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "3000:80"
+
+volumes:
+  postgres_data:
+

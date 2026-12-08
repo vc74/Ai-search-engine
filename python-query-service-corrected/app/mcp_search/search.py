@@ -11,7 +11,7 @@ log = logging.getLogger(__name__)
 async def mcp_web_search(client: MCPClient, query: str) -> list[dict]:
     """Call the MCP server and return normalised results.
 
-    Propagates MCPUnavailable so the route layer can fall through to Groq.
+    Propagates MCPUnavailable so the route layer can handle the failure.
     """
     raw = await client.ask(question=query, mode="fast")
     results = normalize_mcp_response(raw)
