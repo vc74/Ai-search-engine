@@ -1,3 +1,5 @@
+<img width="1917" height="900" alt="Screenshot 2026-11-23 205248" src="https://github.com/user-attachments/assets/58509090-4047-47be-aadb-6966a367b94f" />
+<img width="1897" height="916" alt="Screenshot 2026-12-09 132758" src="https://github.com/user-attachments/assets/d4f8d919-991c-43cf-8af0-10badf83ee83" />
 # SearchAI — AI-Powered Search Engine
 
 > An intelligent multi-service search engine powered by MCP web search, 200-sector BGE embeddings, and a modern React-inspired frontend.
